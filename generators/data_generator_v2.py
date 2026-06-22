@@ -126,13 +126,13 @@ def get_is_normal_target(n_ratio: float) -> bool:
 # CORE ENGINE
 # =============================================================================
 
-def generate_signal_pool() -> List[Signal]:
+def generate_signal_pool(throughput: int, duration: int) -> List[Signal]:
     """
     Generate unstructured signals via Poisson process.
     Matches are performed later to create logical events.
     """
-    total_signals = THROUGHPUT_SIGNALS_PER_SEC * DURATION_SECONDS
-    mean_inter_arrival_ns = 1_000_000_000 / THROUGHPUT_SIGNALS_PER_SEC
+    total_signals = throughput * duration
+    mean_inter_arrival_ns = 1_000_000_000 / throughput
     inter_arrival_times = np.random.exponential(mean_inter_arrival_ns, total_signals)
     
     current_time_ns = 0
@@ -167,6 +167,7 @@ def match_signals(signals: List[Signal], n_ratio: float) -> List[Event]:
     Model A matching:
     delay determines where we search, not the final span.
     """
+    import bisect
     buckets = {p: [] for p in PAYLOAD_TYPES}
     for s in signals:
         buckets[s.payload].append(s)
@@ -179,6 +180,7 @@ def match_signals(signals: List[Signal], n_ratio: float) -> List[Event]:
     
     for payload in PAYLOAD_TYPES:
         bucket = buckets[payload]
+        bucket_times = [s.event_time for s in bucket]
         while True:
             # Chronological anchor selection prevents dead-ends and negative spans.
             anchor = next((s for s in bucket if not s.matched), None)
@@ -198,11 +200,12 @@ def match_signals(signals: List[Signal], n_ratio: float) -> List[Event]:
             )
             
             while not candidate:
+                idx_start = bisect.bisect_left(bucket_times, target_time - current_window)
+                idx_end = bisect.bisect_right(bucket_times, target_time + current_window)
                 candidates = [
-                    s for s in bucket 
+                    s for s in bucket[idx_start:idx_end] 
                     if not s.matched 
                     and s.event_time >= anchor.event_time
-                    and abs(s.event_time - target_time) <= current_window
                 ]
                 
                 if candidates:
@@ -212,7 +215,8 @@ def match_signals(signals: List[Signal], n_ratio: float) -> List[Event]:
                     current_window += WINDOW_EXPANSION_MS
                     # Safety check to avoid infinite loops in sparse buckets.
                     if current_window > max_possible_distance + WINDOW_EXPANSION_MS:
-                        remaining = [s for s in bucket if not s.matched and s.event_time >= anchor.event_time]
+                        idx_after = bisect.bisect_left(bucket_times, anchor.event_time)
+                        remaining = [s for s in bucket[idx_after:] if not s.matched]
                         if remaining:
                             candidate = random.choice(remaining)
                         else:
@@ -294,17 +298,14 @@ def run_validation(df: pd.DataFrame, events: List[Event], original_signals: List
     payload_counts_group = df.groupby("event_id")["event_type"].nunique()
     results["Payloads match within events"] = all(payload_counts_group == 1)
     
-    spans = []
-    def decode_ts(t): return t & ((1 << 63) - 1)
-    for eid in df["event_id"].unique():
-        event_rows = df[df["event_id"] == eid]
-        start_row = event_rows[event_rows["is_end"] == 0].iloc[0]
-        end_row = event_rows[event_rows["is_end"] == 1].iloc[0]
-        start_ts = decode_ts(start_row["event_time"])
-        end_ts = decode_ts(end_row["event_time"])
-        spans.append(end_ts - start_ts)
+    starts = df[df["is_end"] == 0].set_index("event_id")
+    ends = df[df["is_end"] == 1].set_index("event_id")
+    joined = starts.join(ends, lsuffix="_start", rsuffix="_end")
     
-    results["Span is non-negative"] = all(s >= 0 for s in spans)
+    def decode_ts(t): return t & ((1 << 63) - 1)
+    spans = decode_ts(joined["event_time_end"]) - decode_ts(joined["event_time_start"])
+    results["Span is non-negative"] = all(spans >= 0)
+    
     results["Unmatched signal count is 0"] = sum(1 for s in original_signals if not s.matched) == 0
     results["Total row count integrity"] = len(df) == 2 * len(events)
     results["No duplicate event_id assignments"] = df["event_id"].nunique() == len(events)
@@ -328,19 +329,15 @@ def run_validation(df: pd.DataFrame, events: List[Event], original_signals: List
         
     print(f"\nDelay Audit: Avg={np.mean(all_delays):.2f}, P95={np.percentile(all_delays, 95):.2f}, P99={np.percentile(all_delays, 99):.2f}")
     
-    disordered = 0
-    for eid in df["event_id"].unique():
-        rows = df[df["event_id"] == eid]
-        if rows[rows["is_end"] == 1].iloc[0]["processing_time"] < rows[rows["is_end"] == 0].iloc[0]["processing_time"]:
-            disordered += 1
+    disordered = (joined["processing_time_end"] < joined["processing_time_start"]).sum()
     print(f"Disorder Percentage: {disordered/len(events)*100:.1f}%")
 
     return all(results.values())
 
-def generate_dataset(scenario_name: str, n_ratio: float, csv_file: str, parquet_file: str):
+def generate_dataset(scenario_name: str, n_ratio: float, csv_file: str, parquet_file: str, throughput: int, duration: int):
     print(f"\nGenerating {scenario_name}...")
     
-    signals = generate_signal_pool()
+    signals = generate_signal_pool(throughput, duration)
     events = match_signals(signals, n_ratio)
     df = transform_to_dataframe(events)
     
@@ -353,12 +350,40 @@ def generate_dataset(scenario_name: str, n_ratio: float, csv_file: str, parquet_
 
 def main():
     print("=== STARTING EXPERIMENTAL GENERATOR V2 ===")
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int, default=RANDOM_SEED)
+    parser.add_argument("--throughput", type=int, default=THROUGHPUT_SIGNALS_PER_SEC)
+    parser.add_argument("--duration", type=int, default=DURATION_SECONDS)
+    parser.add_argument("--suffix", type=str, default="")
+    parser.add_argument("--output_dir", type=str, default="")
+    args = parser.parse_args()
+
+    # Seed random generators
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+
+    # Derive absolute output directory paths
+    if args.output_dir:
+        output_dir = os.path.abspath(args.output_dir)
+    else:
+        generator_dir = os.path.dirname(os.path.abspath(__file__))
+        project_root = os.path.dirname(generator_dir)
+        output_dir = os.path.join(project_root, "datasets", "v2")
+        
+    os.makedirs(output_dir, exist_ok=True)
     
+    csv_a = os.path.join(output_dir, f"dataset_A{args.suffix}.csv")
+    parquet_a = os.path.join(output_dir, f"dataset_A{args.suffix}.parquet")
+    csv_x = os.path.join(output_dir, f"dataset_X{args.suffix}.csv")
+    parquet_x = os.path.join(output_dir, f"dataset_X{args.suffix}.parquet")
+
     # Stable: 90% Normal / 10% Outliers
-    generate_dataset("Dataset A (Stable) V2", STABLE_PROFILE_V2["center"], "dataset_A_v2.csv", "dataset_A_v2.parquet")
+    generate_dataset("Dataset A (Stable) V2", STABLE_PROFILE_V2["center"], csv_a, parquet_a, args.throughput, args.duration)
     
     # Unstable: 5% Normal / 95% Outliers
-    generate_dataset("Dataset X (Unstable) V2", UNSTABLE_PROFILE_V2["center"], "dataset_X_v2.csv", "dataset_X_v2.parquet")
+    generate_dataset("Dataset X (Unstable) V2", UNSTABLE_PROFILE_V2["center"], csv_x, parquet_x, args.throughput, args.duration)
+
 
 if __name__ == "__main__":
     main()
