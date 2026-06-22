@@ -1,0 +1,27 @@
+# Latex build files
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+
+# Tectonic
+tectonic
+tectonic.tar.gz
+
+# Local reports
+report.pdf
+report.tex
+
+# Distribution plots
+dist_a.pdf
+dist_x.pdf
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
+Thumbs.db
