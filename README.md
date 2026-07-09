@@ -22,8 +22,22 @@ Each generated dataset contains:
 | --------------- | ----------------------------------- |
 | event_id        | Unique logical event identifier     |
 | event_type      | Payload category                    |
-| event_time      | Logical timestamp with MSB encoding |
+| signal_type     | 0=START, 1=END signal type indicator|
+| event_time      | Logical occurrence timestamp        |
 | processing_time | Physical arrival timestamp          |
+
+---
+
+## 4-State Arrival Delay Model
+
+To accurately simulate complex real-world data pipelines, all generators apply a 4-state probabilistic arrival delay model to each logical spanning event. An event's START and END signals independently undergo physical arrival delays according to the following states:
+
+* **NEITHER**: Both START and END signals arrive instantly (no network delay).
+* **START_ONLY**: Only the START signal is delayed; the END signal arrives instantly.
+* **END_ONLY**: Only the END signal is delayed; the START signal arrives instantly.
+* **BOTH**: Both START and END signals independently experience arrival delays.
+
+This probabilistic structure ensures that the generators produce realistic physical disorder and spanning durations across the resulting event streams.
 
 ---
 
@@ -144,15 +158,4 @@ python3 generators/data_generator_v2.py \
   --duration 100
 ```
 
----
-
-## Results
-
-The generated evaluation tables and aggregated metrics are available under:
-
-```text
-results/
-```
-
-These files were used to populate the report tables and perform the final comparative analysis.
 
