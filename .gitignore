@@ -1,4 +1,15 @@
-# Latex build files
+# Datasets & Large Generated Files
+datasets/
+*.csv
+*.parquet
+*.log
+
+# Python Virtual Environments & Caches
+venv/
+__pycache__/
+*.pyc
+
+# LaTeX Build Files
 *.aux
 *.log
 *.out
@@ -11,22 +22,15 @@
 tectonic
 tectonic.tar.gz
 
-# Local reports
+# Local Reports & Plots
 report.pdf
 report.tex
-
-# Distribution plots
 dist_a.pdf
 dist_x.pdf
 
-# Python
-__pycache__/
-*.pyc
-
-# OS
+# OS Metadata
 .DS_Store
 Thumbs.db
 
 # Results
 results/
-

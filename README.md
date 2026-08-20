@@ -1,161 +1,126 @@
-# Synthetic Bi-Signal Event Stream Dataset Generator
+# StreamSpan: Synthetic Bi-Signal Event Stream Dataset Generator
 
 ## Overview
 
-This repository contains a synthetic bi-signal event stream dataset generator designed for benchmarking stream-processing systems and adaptive watermark generation algorithms.
+**StreamSpan Generator** is a high-performance synthetic bi-signal event stream dataset generator designed for benchmarking stream-processing engines (Apache Flink, Spark Streaming) and adaptive watermark generation algorithms.
 
-The generator creates spanning events consisting of START and END signals and models realistic event-time disorder through independent arrival delays sampled from a LogNormal distribution.
-
-The project evaluates three generator variants:
-
-* **V1** – Original baseline generator
-* **V2** – Composition amplification strategy
-* **V3** – Right-tail biased outlier strategy (80/20)
+The generator constructs spanning events consisting of 1:1 paired **START** and **END** signals. It models real-world out-of-order ingestion, network jitter, and long-tail latency using independent **LogNormal distributions** ($\mu_{matching}=12.60, \sigma=0.84$ for business spans; $\mu_{arrival}=11.60, \sigma=0.90$ for ingestion latency) and a **Percentile-Classified N/H Framework**.
 
 ---
 
-## Dataset Structure
+## Dataset Schema
 
-Each generated dataset contains:
+Exported datasets contain 5 primary columns in both **CSV** and zero-copy **Parquet** format:
 
-| Column          | Description                         |
-| --------------- | ----------------------------------- |
-| event_id        | Unique logical event identifier     |
-| event_type      | Payload category                    |
-| signal_type     | 0=START, 1=END signal type indicator|
-| event_time      | Logical occurrence timestamp        |
-| processing_time | Physical arrival timestamp          |
+| Column | Datatype | Description |
+| :--- | :--- | :--- |
+| `event_id` | `int64` | Unique logical event identifier (appears exactly twice: START and END) |
+| `event_type` | `string` | Categorical payload category (`VIEW`, `CLICK`, `PURCHASE`) |
+| `signal_type` | `uint8` | Signal phase indicator (`0` = START, `1` = END) |
+| `event_time` | `int64` | Logical occurrence timestamp (milliseconds) |
+| `processing_time` | `int64` | Physical system arrival timestamp (milliseconds) |
 
 ---
 
 ## 4-State Arrival Delay Model
 
-To accurately simulate complex real-world data pipelines, all generators apply a 4-state probabilistic arrival delay model to each logical spanning event. An event's START and END signals independently undergo physical arrival delays according to the following states:
+To accurately simulate physical network ingestion realities, every generated event stochastically samples a physical arrival delay mode:
 
-* **NEITHER**: Both START and END signals arrive instantly (no network delay).
-* **START_ONLY**: Only the START signal is delayed; the END signal arrives instantly.
-* **END_ONLY**: Only the END signal is delayed; the START signal arrives instantly.
-* **BOTH**: Both START and END signals independently experience arrival delays.
+- **`NEITHER`**: Both START and END signals arrive instantaneously ($delay_{arrival}=0$).
+- **`START_ONLY`**: Only the START signal is delayed; END signal arrives instantaneously ($t_{proc, end} = t_{end}$).
+- **`END_ONLY`**: Only the END signal is delayed; START signal arrives instantaneously ($t_{proc, start} = t_{start}$).
+- **`BOTH`**: Both START and END signals independently sample LogNormal arrival delays.
 
-This probabilistic structure ensures that the generators produce realistic physical disorder and spanning durations across the resulting event streams.
-
----
-
-## Generator Versions
-
-### V1 (Baseline)
-
-Stable Dataset A:
-
-* 15% Left Tail
-* 70% Center
-* 15% Right Tail
-
-Unstable Dataset X:
-
-* 35% Left Tail
-* 30% Center
-* 35% Right Tail
-
-### V2 (Composition Amplification)
-
-Stable Dataset A:
-
-* 5% Left Tail
-* 90% Center
-* 5% Right Tail
-
-Unstable Dataset X:
-
-* 47.5% Left Tail
-* 5% Center
-* 47.5% Right Tail
-
-### V3 (Tail Bias Experiment)
-
-Stable Dataset A:
-
-* 5% Left Tail
-* 90% Center
-* 5% Right Tail
-
-Unstable Dataset X:
-
-* Right-tail biased outlier sampling (80/20)
+### State Probability Allocations:
+- **Dataset A (Stable)**: `NEITHER` (20%), `START_ONLY` (15%), `END_ONLY` (15%), `BOTH` (50%)
+- **Dataset X (Unstable)**: `NEITHER` (5%), `START_ONLY` (20%), `END_ONLY` (20%), `BOTH` (55%)
 
 ---
 
-## Large-Scale Evaluation
+## Generator Versions (V1, V2, V3)
 
-Benchmark configuration:
+The project evaluates three generator strategies based on percentile classification of the LogNormal distribution ($P_{30} \le delay \le P_{70}$ defines the Normal Tier Center **N**):
 
-* Throughput: 1000 signals/sec
-* Duration: 100 seconds
-* Total signals: 100,000
-* Random seeds:
-
-  * 42
-  * 123
-  * 456
-  * 789
-  * 999
+| Generator Strategy | Profile | Left Tail ($< P_{30}$) | Center Normal ($P_{30} - P_{70}$) | Right Tail ($> P_{70}$) | Key Characteristics |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **V1 (Baseline)** | **Dataset A** | 15.0% | **70.0%** | 15.0% | Authoritative reference baseline design. |
+| | **Dataset X** | 35.0% | **30.0%** | 35.0% | Moderate disorder separation ($6.77\%$). |
+| **V2 (Production Winner)** ⭐ | **Dataset A** | 5.0% | **90.0%** | 5.0% | Composition amplification strategy. |
+| | **Dataset X** | 47.5% | **5.0%** | 47.5% | **Doubles disorder separation ($12.37\%$) & 10.06x ratio.** |
+| **V3 (Right-Tail Experiment)** | **Dataset A** | 5.0% | **90.0%** | 5.0% | 80/20 right-tail biased outlier sampling. |
+| | **Dataset X** | 19.0% | **5.0%** | 76.0% | High average latency ($211\text{s}$), reduced disorder ($7.36\%$). |
 
 ---
 
-## Repository Layout
+## Execution Commands
 
-```text
-datasets/
-├── v1/
-├── v2/
-├── v3/
-└── benchmark_runs/
+Use the unified [`generate.py`](file:///Users/vishesh/Desktop/StreamSpan/Data%20Generator/generate.py) entrypoint script to run any generator version, throughput rate, or simulation duration.
 
-generators/
-├── data_generator.py
-├── data_generator_v2.py
-└── data_generator_v3.py
-
-results/
-├── large_scale_summary.csv
-├── seed_level_results.csv
-├── methodology_report.md
-└── latex_table_*.tex
-```
-
-### Official Datasets
-
-The directories:
-
-```text
-datasets/v1/
-datasets/v2/
-datasets/v3/
-```
-
-contain the official Seed-42 datasets used in the report.
-
-### Benchmark Reproducibility
-
-The directory:
-
-```text
-datasets/benchmark_runs/
-```
-
-contains all benchmark runs across all versions and seeds used to compute the reported averages.
-
----
-
-## Reproducing Experiments
-
-Example:
-
+### 1. Run the Production Generator (V2 - Recommended)
+Generates both Dataset A (Stable) and Dataset X (Unstable) at 1,000 signals/sec for 100 seconds:
 ```bash
-python3 generators/data_generator_v2.py \
-  --seed 42 \
-  --throughput 1000 \
-  --duration 100
+python3 generate.py --version v2 --throughput 1000 --duration 100 --seed 42
 ```
 
+### 2. High-Throughput Production Run (1 Million Signals/Sec)
+Runs the memory-optimized Numba ARM64 JIT engine producing **1.5 Billion signals / 300 Million exported rows**:
+```bash
+python3 generate.py --version v2 --throughput 1000000 --duration 1500 --seed 42
+```
 
+### 3. Generate a Specific Dataset Profile Only (A or X)
+Generate only Dataset A (Stable) or Dataset X (Unstable):
+```bash
+# Generate Dataset A only
+python3 generate.py --version v2 --throughput 1000 --duration 100 --type A
+
+# Generate Dataset X only
+python3 generate.py --version v2 --throughput 1000 --duration 100 --type X
+```
+
+### 4. Run Baseline (V1) or Experimental (V3) Generators
+```bash
+# Run V1 Baseline
+python3 generate.py --version v1 --throughput 1000 --duration 100
+
+# Run V3 Right-Tail Experiment
+python3 generate.py --version v3 --throughput 1000 --duration 100
+```
+
+### 5. Execute All Versions Simultaneously
+```bash
+python3 generate.py --version all --throughput 1000 --duration 100
+```
+
+---
+
+## Directory Layout
+
+```text
+StreamSpan/Data Generator/
+├── generate.py                   # Unified CLI entrypoint wrapper
+├── README.md                     # Documentation & usage guide
+├── analyze_dataset_metrics.py    # Empirical metrics analysis script
+├── generators/
+│   ├── data_generator.py         # Version 1 (Baseline Generator)
+│   ├── data_generator_v2.py      # Version 2 (Production Winner)
+│   └── data_generator_v3.py      # Version 3 (Experimental Generator)
+└── datasets/                     # Dynamic output directory
+    └── {version}_t{throughput}/
+        └── seed_{seed}/
+            ├── dataset_A.csv
+            ├── dataset_A.parquet
+            ├── dataset_X.csv
+            └── dataset_X.parquet
+```
+
+---
+
+## Dataset Validation Guarantees
+
+Every generated dataset undergoes automated validation enforcing 5 structural guarantees:
+1. **Row Count Integrity**: Exactly $2 \times N_{events}$ rows exported.
+2. **Binary Signal Indicator**: `signal_type` contains only `0` (START) and `1` (END).
+3. **Strictly Positive Spans**: Domain minimum span floor enforced ($span = t_{end} - t_{start} \ge 10.0\text{ seconds}$).
+4. **Unique Event Pairing**: Each `event_id` appears exactly twice in 1:1 bi-signal pairing.
+5. **Physical Sorting**: Dataset is strictly sorted chronologically by `processing_time`.
