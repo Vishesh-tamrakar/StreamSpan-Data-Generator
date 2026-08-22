@@ -145,39 +145,31 @@ def match_bucket_numba(b_times, n_ratio, matching_mu, matching_sigma, arrival_mu
         target_time = anchor_time + match_delay
         
         cand_idx = -1
-        window = 5000.0
-        max_window = 300000.0
         min_cand_idx = np.searchsorted(b_times, anchor_time + min_span_offset, side='left')
+        target_pos = max(min_cand_idx, np.searchsorted(b_times, target_time, side='left'))
         
-        # 1. Window search centered around target_time
-        idx_start = max(min_cand_idx, np.searchsorted(b_times, target_time - window, side='left'))
-        idx_end = np.searchsorted(b_times, target_time + window, side='right')
-        
-        if idx_end > idx_start:
-            for r_i in range(idx_start, idx_end):
-                if not matched[r_i]:
-                    cand_idx = r_i
-                    break
-            
-        # 2. Target-centered fallback (scan outward starting at target_time)
-        if cand_idx == -1:
-            target_pos = np.searchsorted(b_times, target_time, side='left')
-            for r_i in range(target_pos, n_b):
-                if not matched[r_i]:
-                    cand_idx = r_i
-                    break
-            if cand_idx == -1:
-                for r_i in range(min(target_pos, n_b - 1), min_cand_idx - 1, -1):
-                    if not matched[r_i]:
-                        cand_idx = r_i
-                        break
-                        
-        if cand_idx == -1:
-            while free_ptr < n_b and matched[free_ptr]:
-                free_ptr += 1
-            if free_ptr >= n_b:
+        # 1. Target window search +/- 100
+        w_start = max(min_cand_idx, target_pos - 100)
+        w_end = min(n_b, target_pos + 100)
+        for r_i in range(target_pos, w_end):
+            if not matched[r_i]:
+                cand_idx = r_i
                 break
-            cand_idx = free_ptr
+        if cand_idx == -1:
+            for r_i in range(target_pos - 1, w_start - 1, -1):
+                if not matched[r_i]:
+                    cand_idx = r_i
+                    break
+                    
+        # 2. Monotonic free_ptr fallback (NEVER skips unmatched signals)
+        if cand_idx == -1:
+            while free_ptr < n_b and (matched[free_ptr] or free_ptr < min_cand_idx):
+                free_ptr += 1
+            if free_ptr < n_b:
+                cand_idx = free_ptr
+                
+        if cand_idx == -1:
+            break
             
         matched[cand_idx] = True
         cand_time = b_times[cand_idx]
