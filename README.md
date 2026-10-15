@@ -97,7 +97,7 @@ python3 generate.py --version all --throughput 1000 --duration 100
 ## Directory Layout
 
 ```text
-StreamSpan/Data Generator/
+Span Data Generator/
 ├── generate.py                   # Unified CLI entrypoint wrapper
 ├── README.md                     # Documentation & usage guide
 ├── analyze_dataset_metrics.py    # Empirical metrics analysis script
