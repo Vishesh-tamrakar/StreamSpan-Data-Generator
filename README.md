@@ -56,7 +56,7 @@ The project evaluates three generator strategies based on percentile classificat
 
 Use the unified [`generate.py`](file:///Users/vishesh/Desktop/StreamSpan/Data%20Generator/generate.py) entrypoint script to run any generator version, throughput rate, or simulation duration.
 
-### 1. Run the Production Generator (V2 - Recommended)
+### 1. Run the Amplified, symmetric centre--tail contrast Generator (V2 - Recommended)
 Generates both Dataset A (Stable) and Dataset X (Unstable) at 1,000 signals/sec for 100 seconds:
 ```bash
 python3 generate.py --version v2 --throughput 1000 --duration 100 --seed 42
