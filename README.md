@@ -43,11 +43,11 @@ The project evaluates three generator strategies based on percentile classificat
 
 | Generator Strategy | Profile | Left Tail ($< P_{30}$) | Center Normal ($P_{30} - P_{70}$) | Right Tail ($> P_{70}$) | Key Characteristics |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| **V1 (Baseline)** | **Dataset A** | 15.0% | **70.0%** | 15.0% | Authoritative reference baseline design. |
+| **V1 (Reference centre--tail contrast)** | **Dataset A** | 15.0% | **70.0%** | 15.0% | Authoritative reference baseline design. |
 | | **Dataset X** | 35.0% | **30.0%** | 35.0% | Moderate disorder separation ($6.77\%$). |
-| **V2 (Production Winner)** ⭐ | **Dataset A** | 5.0% | **90.0%** | 5.0% | Composition amplification strategy. |
+| **V2 (Amplified, symmetric centre--tail contrast)** | **Dataset A** | 5.0% | **90.0%** | 5.0% | Composition amplification strategy. |
 | | **Dataset X** | 47.5% | **5.0%** | 47.5% | **Doubles disorder separation ($12.37\%$) & 10.06x ratio.** |
-| **V3 (Right-Tail Experiment)** | **Dataset A** | 5.0% | **90.0%** | 5.0% | 80/20 right-tail biased outlier sampling. |
+| **V3 (Right-Tail Bias Experiment)** | **Dataset A** | 5.0% | **90.0%** | 5.0% | 80/20 right-tail biased outlier sampling. |
 | | **Dataset X** | 19.0% | **5.0%** | 76.0% | High average latency ($211\text{s}$), reduced disorder ($7.36\%$). |
 
 ---
