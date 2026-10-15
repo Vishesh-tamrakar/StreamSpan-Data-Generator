@@ -102,9 +102,9 @@ StreamSpan/Data Generator/
 ├── README.md                     # Documentation & usage guide
 ├── analyze_dataset_metrics.py    # Empirical metrics analysis script
 ├── generators/
-│   ├── data_generator.py         # Version 1 (Baseline Generator)
-│   ├── data_generator_v2.py      # Version 2 (Production Winner)
-│   └── data_generator_v3.py      # Version 3 (Experimental Generator)
+│   ├── data_generator.py         # Version 1 (Reference centre--tail contrast)
+│   ├── data_generator_v2.py      # Version 2 (Amplified, symmetric centre--tail contrast)
+│   └── data_generator_v3.py      # Version 3 (Right-Tail Bias Experiment)
 └── datasets/                     # Dynamic output directory
     └── {version}_t{throughput}/
         └── seed_{seed}/
