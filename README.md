@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Span Generator** is a high-performance synthetic bi-signal event stream dataset generator designed for benchmarking stream-processing engines (Apache Flink, Spark Streaming) and adaptive watermark generation algorithms.
+**Span Data Generator** is a high-performance synthetic bi-signal event stream dataset generator designed for benchmarking stream-processing engines (Apache Flink, Spark Streaming) and adaptive watermark generation algorithms.
 
 The generator constructs spanning events consisting of 1:1 paired **START** and **END** signals. It models real-world out-of-order ingestion, network jitter, and long-tail latency using independent **LogNormal distributions** ($\mu_{matching}=12.60, \sigma=0.84$ for business spans; $\mu_{arrival}=11.60, \sigma=0.90$ for ingestion latency) and a **Percentile-Classified N/H Framework**.
 
